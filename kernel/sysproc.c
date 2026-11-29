@@ -95,32 +95,37 @@ sys_uptime(void)
 uint64
 sys_pgaccess(void)
 {
-  uint64 start_va;
-  int npages;
-  uint64 buf_va;
-  uint64 mask = 0;
+  uint64 base;
+  int len;
+  uint64 user_buf;
+
+  argaddr(0, &base);
+  argint(1, &len);
+  argaddr(2, &user_buf);
+
+  if (len < 0 || len > 64)
+    return -1;
+
+  uint64 res = 0;
   struct proc *p = myproc();
 
-  argaddr(0, &start_va);
-  argint(1, &npages);
-  argaddr(2, &buf_va);
+  for (int i = 0; i < len; i++) {
+    uint64 va = base + i * PGSIZE;
+    if (va >= MAXVA)
+      return -1;
 
-  if (npages < 0 || npages > 64) {
-    return -1;
-  }
-
-  for (int i = 0; i < npages; i++) {
-    uint64 va = start_va + (uint64)i * PGSIZE;
     pte_t *pte = walk(p->pagetable, va, 0);
+    if (pte == 0)
+      continue;
 
-    if (pte != 0 && (*pte & PTE_V) && (*pte & PTE_A)) {
-      mask |= (1ULL << i);
-      *pte &= ~PTE_A; 
+    if ((*pte & PTE_V) && (*pte & PTE_A)) {
+      res |= (1L << i);
+      *pte &= ~PTE_A;
     }
   }
 
-  if (copyout(p->pagetable, buf_va, (char *)&mask, sizeof(mask)) < 0) {
+  if (copyout(p->pagetable, user_buf, (char *)&res, sizeof(res)) < 0)
     return -1;
-  }
+
   return 0;
 }
